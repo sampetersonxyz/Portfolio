@@ -11,10 +11,22 @@
   <title>Portfolio</title>
   <style>
     body {
+      isolation: isolate;
+    }
+
+    #hex-background {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      pointer-events: none;
+    }
+    body {
       width: 90%;
       max-width: 720px;
       padding: 1.5rem;
-      background: #444444;
+      background: #222222;
       font-family: "Geist Mono", monospace;
       color: #ffffff;
 
@@ -130,7 +142,121 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&display=swap" rel="stylesheet">
 </head>
+<canvas id="hex-background" aria-hidden="true"></canvas>
 
+<script>
+(() => {
+  const settings = {
+    radius: 28,           // Center to corner, in pixels
+    lineWidth: 1.4,       // Outline thickness, in pixels
+    outlineOpacity: 0.9,
+    lightest: 0.03,       // Black fill opacity at the light end
+    darkest: 0.55,        // Black fill opacity at the dark end
+    minCycleSeconds: 4,   // Fastest full light → dark → light cycle
+    maxCycleSeconds: 9    // Slowest full cycle
+  };
+
+  const canvas = document.getElementById("hex-background");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const fullTurn = Math.PI * 2;
+  const radius = settings.radius;
+  const hexHeight = Math.sqrt(3) * radius;
+  const cells = [];
+  let outlines;
+  let frame;
+  let lastPaint = -Infinity;
+
+  function buildGrid() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    cells.length = 0;
+    outlines = new Path2D();
+
+    for (let col = 0; col * radius * 1.5 < width + radius; col++) {
+      const x = col * radius * 1.5;
+      const offsetY = (col % 2) * hexHeight / 2;
+
+      for (let row = -1; row * hexHeight < height + hexHeight; row++) {
+        const y = row * hexHeight + offsetY;
+        const path = new Path2D();
+
+        for (let corner = 0; corner < 6; corner++) {
+          const angle = corner * fullTurn / 6;
+          const px = x + radius * Math.cos(angle);
+          const py = y + radius * Math.sin(angle);
+          if (corner === 0) path.moveTo(px, py);
+          else path.lineTo(px, py);
+        }
+
+        path.closePath();
+        outlines.addPath(path);
+
+        // Stable per-cell values keep the pattern consistent on resize.
+        const seed = Math.sin(col * 127.1 + row * 311.7) * 43758.5453;
+        const variation = seed - Math.floor(seed);
+        const cycleSeed = Math.sin(seed) * 15731.9;
+        const cycleFraction = cycleSeed - Math.floor(cycleSeed);
+
+        cells.push({
+          path,
+          phase: variation * fullTurn,
+          cycle: settings.minCycleSeconds +
+            cycleFraction * (settings.maxCycleSeconds - settings.minCycleSeconds)
+        });
+      }
+    }
+
+    paint(reducedMotion.matches ? 0 : performance.now());
+  }
+
+  function paint(timeMs) {
+    ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+    ctx.fillStyle = "#00008B" ;
+
+    for (const cell of cells) {
+      const angle = cell.phase + (timeMs / 1000) * fullTurn / cell.cycle;
+      const shade = (1 + Math.sin(angle)) / 2;
+      ctx.globalAlpha = settings.lightest +
+        shade * (settings.darkest - settings.lightest);
+      ctx.fill(cell.path);
+    }
+
+    ctx.globalAlpha = settings.outlineOpacity;
+    ctx.strokeStyle = "black";
+    ctx.lineWidth = settings.lineWidth;
+    ctx.stroke(outlines);
+    ctx.globalAlpha = 1;
+  }
+
+  function animate(now) {
+    if (now - lastPaint >= 1000 / 24) {
+      paint(now);
+      lastPaint = now;
+    }
+    frame = requestAnimationFrame(animate);
+  }
+
+  function updateMotion() {
+    cancelAnimationFrame(frame);
+    if (reducedMotion.matches) paint(0);
+    else frame = requestAnimationFrame(animate);
+  }
+
+  window.addEventListener("resize", buildGrid);
+  reducedMotion.addEventListener("change", updateMotion);
+  buildGrid();
+  updateMotion();
+})();
+</script>
 <body>
   <header>
     <h1>SamPeterson.XYZ</h1>
@@ -175,20 +301,11 @@
           In-Progress Code
         </button>
         <br/>
-        <br/>
-        <span style="color: #ff5555;">V!s!on Beta Downloads</span>
-        <br/>
         <button 
           class="dynamic-button" 
           style="--button-color: #ff5555;"
-          onclick="window.location.href='https://github.com/petesamerson/V-s-on/releases/latest/download/V.s.on.apk'">
-          Android
-        </button>
-        <button 
-          class="dynamic-button" 
-          style="--button-color: #ff5555;"
-          onclick="window.location.href='https://github.com/petesamerson/V-s-on/releases/latest/download/V.s.on.zip'">
-          Windows
+          onclick="window.location.href='https://sampetersonxyz.itch.io/vision'">
+          Itch.io Beta Download Link
         </button>
         <br/>
     </p>
